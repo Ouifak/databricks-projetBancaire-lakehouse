@@ -1,0 +1,31 @@
+# Environnements Python & cache
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Données locales & secrets
+data/staging/
+*.csv
+*.parquet
+.env
+*.local
+
+# Databricks / Spark
+.databricks/
+derby.log
+metastore_db/
+spark-warehouse/
+
+# OS & éditeur
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/settings.json
