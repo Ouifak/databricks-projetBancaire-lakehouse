@@ -14,11 +14,10 @@ def generate_batch_id() -> str:
 
 def build_connection_string() -> str:
     return (
-        "DRIVER={ODBC Driver 18 for SQL Server};"
+        f"DRIVER={{SQL Server}};"
         f"SERVER={CONFIG.sql_server};"
         f"DATABASE={CONFIG.sql_database};"
-        "Trusted_Connection=yes;"
-        "TrustServerCertificate=yes;"
+        f"Trusted_Connection=yes;"
     )
 
 
