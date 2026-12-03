@@ -1,0 +1,38 @@
+resources:
+  jobs:
+    banking_lakehouse_job:
+      name: "[${bundle.target}] Banking Lakehouse Pipeline"
+      tasks:
+        - task_key: bronze_task
+          python_wheel_task:
+            package_name: banking_etl
+            entry_point: main
+            parameters:
+              - "--stage"
+              - "bronze"
+          libraries:
+            - whl: ../dist/*.whl
+
+        - task_key: silver_task
+          depends_on:
+            - task_key: bronze_task
+          python_wheel_task:
+            package_name: banking_etl
+            entry_point: main
+            parameters:
+              - "--stage"
+              - "silver"
+          libraries:
+            - whl: ../dist/*.whl
+
+        - task_key: gold_task
+          depends_on:
+            - task_key: silver_task
+          python_wheel_task:
+            package_name: banking_etl
+            entry_point: main
+            parameters:
+              - "--stage"
+              - "gold"
+          libraries:
+            - whl: ../dist/*.whl
