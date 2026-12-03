@@ -1,11 +1,7 @@
-from banking_etl.config import CONFIG
-from banking_etl.gold.build_gold import run_gold
+from banking_etl.gold.build_gold import compute_gold_tables
 
 
-def test_run_gold_kpis(spark, monkeypatch):
-    # Remplace workspace.banque_db.<table> par <table> en local pour le test
-    monkeypatch.setattr(CONFIG, "full_table_name", lambda name: name)
-
+def test_compute_gold_kpis(spark):
     customers = spark.createDataFrame(
         [(10, "Sara", "Bennani"), (20, "Youssef", "Alami")],
         schema=["customer_id", "first_name", "last_name"],
@@ -27,23 +23,34 @@ def test_run_gold_kpis(spark, monkeypatch):
     accounts.createOrReplaceTempView("silver_accounts")
     transactions.createOrReplaceTempView("silver_transactions")
 
-    run_gold(spark)
+    results = compute_gold_tables(
+        spark,
+        silver_tx="silver_transactions",
+        silver_acc="silver_accounts",
+        silver_cust="silver_customers",
+    )
 
-    kpi = spark.table("gold_kpi_global").first()
+    kpi = results["kpi_global"].first()
     assert kpi["nombre_transactions"] == 3
     assert float(kpi["montant_total"]) == 600.0
     assert float(kpi["montant_moyen"]) == 200.0
     assert kpi["nombre_clients_actifs"] == 2
 
-    top_clients = spark.table("gold_top_clients").collect()
+    top_clients = results["top_clients"].collect()
     assert top_clients[0]["customer_id"] == 10
     assert float(top_clients[0]["montant_total"]) == 400.0
 
-    canaux = {r["channel"]: r["nombre_transactions"] for r in spark.table("gold_transactions_par_canal").collect()}
+    canaux = {
+        r["channel"]: r["nombre_transactions"]
+        for r in results["transactions_par_canal"].collect()
+    }
     assert canaux["UNKNOWN"] == 1
     assert canaux["MOBILE"] == 1
     assert canaux["ATM"] == 1
 
-    types = {r["txn_type"]: float(r["montant_total"]) for r in spark.table("gold_analyse_credit_debit").collect()}
+    types = {
+        r["txn_type"]: float(r["montant_total"])
+        for r in results["analyse_credit_debit"].collect()
+    }
     assert types["CREDIT"] == 500.0
     assert types["DEBIT"] == 100.0

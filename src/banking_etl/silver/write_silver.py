@@ -1,7 +1,6 @@
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
-from banking_etl.bronze.ingest_bronze import write_bronze_table
 from banking_etl.config import CONFIG
 from banking_etl.silver.clean_silver import clean_strings_and_types, deduplicate_records
 from banking_etl.silver.quality_checks import split_valid_and_quarantine

@@ -1,21 +1,15 @@
-from pyspark.sql import SparkSession
+from pyspark.sql import DataFrame, SparkSession
 
 from banking_etl.config import CONFIG
 
 
-def run_gold(spark: SparkSession) -> dict[str, str]:
-    silver_tx = CONFIG.full_table_name(f"{CONFIG.silver_prefix}transactions")
-    silver_acc = CONFIG.full_table_name(f"{CONFIG.silver_prefix}accounts")
-    silver_cust = CONFIG.full_table_name(f"{CONFIG.silver_prefix}customers")
-
-    gold_kpi_global = CONFIG.full_table_name(f"{CONFIG.gold_prefix}kpi_global")
-    gold_top_clients = CONFIG.full_table_name(f"{CONFIG.gold_prefix}top_clients")
-    gold_par_canal = CONFIG.full_table_name(f"{CONFIG.gold_prefix}transactions_par_canal")
-    gold_credit_debit = CONFIG.full_table_name(f"{CONFIG.gold_prefix}analyse_credit_debit")
-
-    # 1. KPI globaux : nombre total, montant total, montant moyen, clients actifs
-    spark.sql(f"""
-        CREATE OR REPLACE TABLE {gold_kpi_global} AS
+def compute_gold_tables(
+    spark: SparkSession,
+    silver_tx: str,
+    silver_acc: str,
+    silver_cust: str,
+) -> dict[str, DataFrame]:
+    kpi_global = spark.sql(f"""
         SELECT
             COUNT(t.txn_id) AS nombre_transactions,
             ROUND(COALESCE(SUM(t.amount), 0), 2) AS montant_total,
@@ -27,9 +21,7 @@ def run_gold(spark: SparkSession) -> dict[str, str]:
             ON t.account_id = a.account_id
     """)
 
-    # 2. Top 10 clients par montant total
-    spark.sql(f"""
-        CREATE OR REPLACE TABLE {gold_top_clients} AS
+    top_clients = spark.sql(f"""
         SELECT
             c.customer_id,
             c.first_name,
@@ -50,9 +42,7 @@ def run_gold(spark: SparkSession) -> dict[str, str]:
         LIMIT 10
     """)
 
-    # 3. Analyse par canal
-    spark.sql(f"""
-        CREATE OR REPLACE TABLE {gold_par_canal} AS
+    par_canal = spark.sql(f"""
         SELECT
             COALESCE(NULLIF(TRIM(channel), ''), 'UNKNOWN') AS channel,
             COUNT(txn_id) AS nombre_transactions,
@@ -64,9 +54,7 @@ def run_gold(spark: SparkSession) -> dict[str, str]:
         ORDER BY montant_total DESC
     """)
 
-    # 4. Analyse CREDIT / DEBIT (et écart net)
-    spark.sql(f"""
-        CREATE OR REPLACE TABLE {gold_credit_debit} AS
+    credit_debit = spark.sql(f"""
         SELECT
             txn_type,
             COUNT(txn_id) AS nombre_transactions,
@@ -79,11 +67,32 @@ def run_gold(spark: SparkSession) -> dict[str, str]:
     """)
 
     return {
-        "kpi_global": gold_kpi_global,
-        "top_clients": gold_top_clients,
-        "par_canal": gold_par_canal,
-        "credit_debit": gold_credit_debit,
+        "kpi_global": kpi_global,
+        "top_clients": top_clients,
+        "transactions_par_canal": par_canal,
+        "analyse_credit_debit": credit_debit,
     }
+
+
+def run_gold(spark: SparkSession) -> dict[str, str]:
+    silver_tx = CONFIG.full_table_name(f"{CONFIG.silver_prefix}transactions")
+    silver_acc = CONFIG.full_table_name(f"{CONFIG.silver_prefix}accounts")
+    silver_cust = CONFIG.full_table_name(f"{CONFIG.silver_prefix}customers")
+
+    tables_df = compute_gold_tables(spark, silver_tx, silver_acc, silver_cust)
+    written_tables: dict[str, str] = {}
+
+    for logical_name, df in tables_df.items():
+        target_fqn = CONFIG.full_table_name(f"{CONFIG.gold_prefix}{logical_name}")
+        (
+            df.write
+            .mode("overwrite")
+            .option("overwriteSchema", "true")
+            .saveAsTable(target_fqn)
+        )
+        written_tables[logical_name] = target_fqn
+
+    return written_tables
 
 
 if __name__ == "__main__":

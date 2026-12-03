@@ -1,5 +1,5 @@
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from pyspark.sql import SparkSession
@@ -32,7 +32,7 @@ RUN_SCHEMA = StructType([
 
 
 def generate_run_id() -> str:
-    return f"run_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}_{uuid4().hex[:6]}"
+    return f"run_{datetime.now(UTC).strftime('%Y%m%d_%H%M%S')}_{uuid4().hex[:6]}"
 
 
 def get_max_timestamp(spark: SparkSession, table_fqn: str, ts_col: str):
@@ -71,7 +71,7 @@ def log_step_run(
         duration_sec,
         freshness_max_ts,
         error_message,
-        datetime.now(timezone.utc),
+        datetime.now(UTC),
     )]
 
     df_log = spark.createDataFrame(record, schema=RUN_SCHEMA)
